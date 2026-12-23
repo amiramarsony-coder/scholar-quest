@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Scholar Quest</title>
+<meta name="claude:search" content="A daily study quest tracker with subject points, levels and E to S ranks. Check off tasks and log weekly boss fight tests in a glowing blue status window, a game-style study planner.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#050a18;--panel:#0a1733;--line:#3fb8ff;--text:#e3f4ff;--dim:#8fb2d6;--warn:#ff5c7a;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--text);font:500 17px/1.35 Rajdhani,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:14px}
+section{background:var(--panel);border:1px solid var(--line);box-shadow:0 0 14px #3fb8ff55,inset 0 0 24px #3fb8ff18;padding:14px;margin-bottom:16px}
+h1,h2{margin:0 0 8px;text-align:center;text-shadow:0 0 10px var(--line)}h1{font-size:24px}h2{font-size:20px}
+#top{display:flex;justify-content:space-around;text-align:center}#top b{display:block;font-size:52px;line-height:1.1;text-shadow:0 0 18px var(--line)}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #3fb8ff33}.row span{flex:1}
+small{display:block;color:var(--dim);font-size:15px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--line)}
+input[type=number]{width:70px}
+input,button{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);padding:6px 10px}
+button:disabled{opacity:.4}
+#penalty{border-color:var(--warn);box-shadow:0 0 14px #ff5c7a66}
+</style></head><body><main>
+<section><h1>Status</h1><div id="top"><div>Level<b id="lv"></b></div><div>Rank<b id="rk"></b></div></div><div id="subs"></div></section>
+<section id="penalty" hidden><h2>Penalty zone</h2>You missed a quest. Complete one extra 25-minute study session.<p><button id="paid">I finished it</button></p></section>
+<section><h2 id="qt">Daily quest</h2><div id="quests"></div><p><button id="roll">New task set</button></p></section>
+<section><h2>Practice</h2><small>Endless. Tap after each difficult set you finish: 0.5 points.</small><div id="prac"></div></section>
+<section><h2>Weekly boss fight</h2><small>Enter your test score (%). 70 or more earns 1 point, once a week.</small><div id="boss"></div></section>
+<small id="msg"></small>
+</main>
+<script>
+const N=['Maths','English','Biology','Accounting','Chemistry','Physics'];
+const T=[
+['Solve 5 questions from a topic you choose','Solve 5 questions from a topic you haven’t practised lately'],
+['Write a 100–150 word paragraph, then check grammar and punctuation','Write 100–150 words on something you read today, then check it'],
+['Study 3 topics and record yourself linking them','Record yourself linking 1 old topic to 2 newer ones'],
+['Solve 5 website problems from a chapter you pick','Solve 5 website problems from an earlier chapter'],
+['Balance 5 chemical equations','Solve 5 basic mole calculations'],
+['Solve 5 numericals','Solve 5 numericals from an earlier topic']];
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const $=id=>document.getElementById(id);
+let s={p:[0,0,0,0,0,0],day:'',done:[],set:0,rolled:false,pen:false,week:'',boss:[]};
+try{Object.assign(s,JSON.parse(localStorage.getItem('sq')||'{}'))}catch(e){}
+function save(){try{localStorage.setItem('sq',JSON.stringify(s))}catch(e){$('msg').textContent='Progress can’t be saved in this browser.'}}
+const rank=v=>v>=800?'S':v>=665?'A':v>=535?'B':v>=355?'C':v>=180?'D':'E';
+function newDay(){
+ const now=new Date(),t=key(now);
+ const m=new Date(now);m.setDate(m.getDate()-(m.getDay()+6)%7);
+ if(s.week!==key(m)){s.week=key(m);s.boss=[]}
+ if(s.day===t)return;
+ if(s.day){let d=new Date(s.day+'T12:00');
+  while(key(d)<t){if(d.getDay()!==0&&(key(d)!==s.day||s.done.length<6))s.pen=true;d.setDate(d.getDate()+1)}}
+ s.day=t;s.done=[];s.rolled=false;s.set=0;
+}
+function draw(){
+ newDay();
+ const avg=s.p.reduce((a,b)=>a+b,0)/60;
+ $('lv').textContent=Math.floor(avg);$('rk').textContent=rank(avg);
+ $('subs').innerHTML=N.map((n,i)=>`<div class="row"><span>${n}</span>${(s.p[i]/10).toFixed(1)} pts</div>`).join('');
+ const sun=new Date().getDay()===0;
+ $('qt').textContent=sun?'Rest from quests: boss fight day':'Daily quest';
+ $('quests').innerHTML=sun?'':N.map((n,i)=>`<label class="row"><input type="checkbox" data-i="${i}" ${s.done.includes(i)?'checked':''}><span>${n}<small>${T[i][s.set]}</small></span></label>`).join('');
+ $('roll').hidden=sun;$('roll').disabled=s.rolled||s.done.length>0;
+ $('boss').innerHTML=N.map((n,i)=>`<div class="row"><span>${n}</span>${s.boss.includes(i)?'Cleared':`<input type="number" min="0" max="100" inputmode="numeric" aria-label="${n} score" id="b${i}"><button data-b="${i}">Log</button>`}</div>`).join('');
+ $('prac').innerHTML=N.map((n,i)=>`<div class="row"><span>${n}</span><button data-p="${i}">Log practice</button></div>`).join('');
+ $('penalty').hidden=!s.pen;save();
+}
+$('quests').onchange=e=>{const i=+e.target.dataset.i;
+ if(e.target.checked){s.done.push(i);s.p[i]+=3}else{s.done=s.done.filter(x=>x!==i);s.p[i]-=3}draw()};
+$('boss').onclick=e=>{const i=e.target.dataset.b;if(i===undefined)return;
+ const v=+$('b'+i).value;
+ if(v>=70&&v<=100){s.boss.push(+i);s.p[i]+=10;$('msg').textContent='';draw()}
+ else $('msg').textContent=N[i]+': a score from 70 to 100 is needed for the point.'};
+$('boss').insertAdjacentElement('afterend',$('msg'));
+$('roll').onclick=()=>{s.set=1;s.rolled=true;draw()};
+$('prac').onclick=e=>{const i=e.target.dataset.p;if(i===undefined)return;s.p[i]+=5;draw()};
+$('paid').onclick=()=>{s.pen=false;draw()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
+draw();
+</script></body></html>
