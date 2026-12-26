@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Scholar Quest</title>
+<meta name="claude:search" content="A daily study quest tracker with subject points, levels and E to S ranks. Check off tasks and log weekly boss fight tests in a glowing blue status window, a game-style study planner.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#050a18;--panel:#0a1733;--line:#3fb8ff;--text:#e3f4ff;--dim:#8fb2d6;--warn:#ff5c7a;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--text);font:500 17px/1.35 Rajdhani,system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:14px}
+section{background:var(--panel);border:1px solid var(--line);box-shadow:0 0 14px #3fb8ff55,inset 0 0 24px #3fb8ff18;padding:14px;margin-bottom:16px}
+h1,h2{margin:0 0 8px;text-align:center;text-shadow:0 0 10px var(--line)}h1{font-size:24px}h2{font-size:20px}
+#top{display:flex;justify-content:space-around;text-align:center}#top b{display:block;font-size:52px;line-height:1.1;text-shadow:0 0 18px var(--line)}
+.row{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #3fb8ff33}.row span{flex:1}
+small{display:block;color:var(--dim);font-size:15px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--line)}
+input[type=number]{width:70px}
+input,button{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);padding:6px 10px}
+button:disabled{opacity:.4}
+button{margin:4px 3px;border-radius:10px;touch-action:manipulation}input{border-radius:10px}section{border-radius:14px}
+button:active,button.hit{background:#1b4580;color:var(--text)}
+#penalty{border-color:var(--warn);box-shadow:0 0 14px #ff5c7a66}
+#subs{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;border:1px solid #e3f4ff;padding:14px 10px;margin-top:10px;text-shadow:0 0 8px #bfe9ff}
+#subs .row{border:0;gap:5px;font-size:19px;white-space:nowrap}#subs b{font-size:27px;margin-left:auto}
+@keyframes open{from{transform:scaleY(.02);opacity:0}}
+@media(prefers-reduced-motion:reduce){section{animation:none!important}}
+section:has(#boss){--line:#ff5a1f;--dim:#ffc59a;background:linear-gradient(160deg,#1c0503,#4a0d05 60%,#8a2205);box-shadow:0 0 18px #ff5a1f99,inset 0 0 30px #ff8a0033}
+#boss input,#boss button{background:#1c0503}#boss button:active,#boss button.hit{background:#8a2205}
+</style></head><body><div id="intro" style="position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:#02050ee6"><section style="width:100%;max-width:360px;text-align:center;animation:open .5s ease-out"><h1>Notification</h1><p>Your daily quest has arrived.</p><button id="enter">Accept</button></section></div><button id="menu" aria-label="Settings">☰</button>
+<aside id="side" hidden style="position:fixed;top:0;bottom:0;left:0;width:min(300px,85%);overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 14px);z-index:5"><button id="close">Close</button><h2>Menu</h2><button id="th">How it works</button><button id="ts">Subjects</button><div id="how" hidden><h2>How it works</h2><p><b>Daily quests:</b> 0.3 points for each one you tick. No quests on Sunday.</p><p><b>Practice:</b> endless. Each button adds its own points, and History lets you remove mistakes.</p><p><b>Boss fight:</b> score 70% or more for 1 point per subject each week.</p><p><b>Level:</b> the average of your subjects’ points. A new subject joins once it catches up.</p><p><b>Ranks:</b> E 0, D 180, C 355, B 535, A 665, S 800.</p><p><b>Streak:</b> days with every daily quest done. Every 10th day is celebrated.</p><p><b>Penalty:</b> miss a quest and you owe an extra 25-minute session.</p></div><div id="subpage" hidden><h2>Subjects</h2><input id="name" maxlength="30" placeholder="New subject" aria-label="New subject" style="width:100%"><p><button id="add">Add subject</button></p><div id="set"></div></div></aside><main>
+<section><h1>Status</h1><small style="text-align:center">Class: Scholar. Streak: <span id="st">0</span> days</small><div id="top"><div>Level<b id="lv"></b></div><div>Rank<b id="rk"></b></div></div><div id="subs"></div></section>
+<section id="penalty" hidden><h2>Penalty zone</h2>You missed a quest. Complete one extra 25-minute study session.<p><button id="paid">I finished it</button></p></section>
+<section><h2 id="qt">Daily quest</h2><div id="quests"></div><p><button id="roll">New task set</button></p></section>
+<section><h2>Practice</h2><small>Endless. Tap each one as you finish it.</small><div id="prac"></div><h2>History</h2><div style="position:relative"><div id="box" style="height:300px;overflow-y:auto;padding-right:30px;scrollbar-width:none"></div><div id="track" style="position:absolute;top:0;bottom:0;right:0;width:22px;touch-action:none;background:#3fb8ff22"><div id="thumb" style="position:absolute;right:6px;width:10px;height:44px;background:var(--line)"></div></div><div id="pop" hidden style="position:absolute;right:28px;padding:8px 10px;background:var(--line);color:var(--bg);font-weight:700;pointer-events:none"></div></div></section>
+<section><h2>Weekly boss fight</h2><small>Enter your test score (%). 70 or more earns 1 point. One score per subject each week.</small><h2 id="count"></h2><div id="boss"></div></section>
+<small id="msg"></small>
+</main>
+<script>
+const N=['Maths','English','Biology','Accounting','Chemistry','Physics'];
+const T=[
+['Solve 5 questions from a topic you choose','Solve 5 questions from a topic you haven’t practised lately'],
+['Write a 100–150 word paragraph, then check grammar and punctuation','Write 100–150 words on something you read today, then check it'],
+['Study 3 topics and record yourself linking them','Record yourself linking 1 old topic to 2 newer ones'],
+['Solve 5 website problems from a chapter you pick','Solve 5 website problems from an earlier chapter'],
+['Balance 5 chemical equations','Solve 5 basic mole calculations'],
+['Solve 5 numericals','Solve 5 numericals from an earlier topic']];
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const $=id=>document.getElementById(id);
+let s={p:[0,0,0,0,0,0],day:'',done:[],set:0,rolled:false,pen:false,week:'',boss:[]};
+try{Object.assign(s,JSON.parse(localStorage.getItem('sq')||'{}'))}catch(e){}
+if(s.u!==30){s.p=s.p.map(x=>x*3);s.u=30}
+s.log=s.log||[];
+const P=[
+[['Question',3],['Lecture',9],['Test',3]],
+[['50-word dictation',3],['Paragraph',6],['Lecture',6]],
+[['Topic mastered',3],['Test over 70%',6],['Recorded video',6]],
+[['Problem',3],['10 min lecture',3],['3 pages written',9]],
+[['Topic mastered',3],['Test over 70%',3],['Recorded video',6],['Numerical mastered',3]],
+[['Topic mastered',3],['Test over 70%',3],['Recorded video',6],['Numerical mastered',3]]];
+const F={3:'0.1',6:'0.2',9:'0.3',10:'0.3'};
+s.off=s.off||[];s.extra=s.extra||[];s.wait=s.wait||[];
+const on=i=>!s.off.includes(i);
+function grow(n){N.push(n);T.push(['Do one basic task from a topic you choose','Do one basic task from an earlier topic']);P.push([['Question or problem',3],['Lecture',6],['Topic mastered',3],['Test over 70%',3]])}
+s.extra.forEach(grow);
+function level(){let c=N.map((n,i)=>i).filter(i=>on(i)&&!s.wait.includes(i));
+ const av=()=>c.length?c.reduce((a,i)=>a+s.p[i],0)/c.length/30:0;
+ s.wait=s.wait.filter(i=>{if(on(i)&&s.p[i]/30>=av()){c.push(i);return false}return true});return av()}
+function streak(){s.streak=s.streak||0;
+ const all=new Date().getDay()!==0&&N.some((n,i)=>on(i))&&!N.some((n,i)=>on(i)&&!s.done.includes(i));
+ if(all&&s.last!==s.day){s.last=s.day;s.streak++;if(s.streak%10===0&&s.cele!==s.day){s.cele=s.day;party(s.streak)}}
+ else if(!all&&s.last===s.day){s.last='';s.streak=Math.max(0,s.streak-1)}
+ $('st').textContent=s.streak}
+function party(n){const d=document.createElement('div');
+ d.style.cssText='position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:20px;background:#02050eee';
+ d.innerHTML=`<section style="width:100%;max-width:360px;text-align:center;animation:open .5s ease-out;box-shadow:0 0 40px var(--line),inset 0 0 40px #3fb8ff55"><h1>Streak milestone</h1><div style="font-size:96px;font-weight:700;text-shadow:0 0 30px var(--line)">${n}</div><p>days of daily quests cleared.</p><button>Continue</button></section>`;
+ d.querySelector('button').onclick=()=>d.remove();document.body.append(d);
+ try{const a=new AudioContext();[262,392,523,784,1047].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.1;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.07,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g).connect(a.destination);o.start(t);o.stop(t+.5)})}catch(e){}}
+function save(){try{localStorage.setItem('sq',JSON.stringify(s))}catch(e){$('msg').textContent='Progress can’t be saved in this browser.'}}
+const rank=v=>v>=800?'S':v>=665?'A':v>=535?'B':v>=355?'C':v>=180?'D':'E';
+function newDay(){
+ const now=new Date(),t=key(now);
+ const m=new Date(now);m.setDate(m.getDate()-(m.getDay()+6)%7);
+ if(s.week!==key(m)){s.week=key(m);s.boss=[];s.bv={};s.lost=[]}
+ if(s.day===t)return;
+ if(s.day){let d=new Date(s.day+'T12:00');
+  while(key(d)<t){if(d.getDay()!==0&&(key(d)!==s.day||N.some((n,i)=>on(i)&&!s.done.includes(i)))){s.pen=true;s.streak=0}d.setDate(d.getDate()+1)}}
+ s.day=t;s.done=[];s.rolled=false;s.set=0;
+}
+function draw(){
+ newDay();streak();
+ const avg=level();
+ $('lv').textContent=Math.floor(avg);$('rk').textContent=rank(avg);
+ $('subs').innerHTML=N.map((n,i)=>`<div class="row">${['∑','✎','❦','≣','⚗','⚛'][i]||'◆'}︎ ${['MTH','ENG','BIO','ACC','CHM','PHY'][i]||n.slice(0,3).toUpperCase()}: <b>${(s.p[i]/30).toFixed(1)}</b></div>`).join('');
+ const sun=new Date().getDay()===0;
+ $('qt').textContent=sun?'Rest from quests: boss fight day':'Daily quest';
+ $('quests').innerHTML=sun?'':N.map((n,i)=>`<label class="row"><input type="checkbox" data-i="${i}" ${s.done.includes(i)?'checked':''}><span>${n}<small>${T[i][s.set]}</small></span></label>`).join('');
+ $('roll').hidden=sun;$('roll').disabled=s.rolled||s.done.length>0;
+ $('boss').innerHTML=N.map((n,i)=>`<div class="row"><span>${n}</span>${s.boss.includes(i)?'Cleared'+((s.bv||{})[i]!==undefined?': '+s.bv[i]+'%':''):(s.lost||[]).includes(i)?'Failed: '+s.bv[i]+'%':`<input type="number" min="0" max="100" inputmode="numeric" aria-label="${n} score" id="b${i}" value="${(s.bv||{})[i]??''}"><button data-b="${i}">Log</button>`}</div>`).join('');
+ $('prac').innerHTML=N.map((n,i)=>`<div class="row"><span>${n}<small>${P[i].map((a,j)=>`<button data-p="${i}" data-a="${j}">${a[0]} +${F[a[1]]}</button>`).join(' ')}</small></span></div>`).join('');hist();
+ ['subs','quests','boss','prac'].forEach(id=>$(id).querySelectorAll(':scope>.row').forEach((r,i)=>{if(!on(i))r.style.display='none'}));
+ $('set').innerHTML=N.map((n,i)=>on(i)?`<div class="row"><span>${n}${s.wait.includes(i)?'<small>Joins your Level once it catches up</small>':''}</span><button data-x="${i}">Remove</button></div>`:'').join('')+(s.off.length?'<h2>Removed</h2>'+s.off.map(i=>`<div class="row"><span>${N[i]}</span><button data-u="${i}">Restore</button></div>`).reverse().join(''):'');
+ $('penalty').hidden=!s.pen;save();
+}
+$('quests').onchange=e=>{const i=+e.target.dataset.i;
+ if(e.target.checked){s.done.push(i);s.p[i]+=9}else{s.done=s.done.filter(x=>x!==i);s.p[i]-=9}draw()};
+$('boss').onclick=e=>{const i=e.target.dataset.b;if(i===undefined)return;
+ const t=$('b'+i).value,v=+t;
+ if(t===''||!(v>=0&&v<=100)){$('msg').textContent=N[i]+': enter a score from 0 to 100.';return}
+ s.bv=s.bv||{};s.bv[i]=t;$('msg').textContent='';
+ if(v>=70){s.boss.push(+i);s.p[i]+=30}else{(s.lost=s.lost||[]).push(+i)}draw()};
+$('boss').insertAdjacentElement('afterend',$('msg'));
+$('roll').onclick=()=>{s.set=1;s.rolled=true;draw()};
+$('prac').onclick=e=>{const b=e.target,i=b.dataset.p;
+ if(b.dataset.r!==undefined){const [k,v]=s.log.splice(+b.dataset.r,1)[0];s.p[k]-=v;draw();return}
+ if(i===undefined)return;const v=P[i][b.dataset.a][1];s.p[i]+=v;s.log.push([+i,v,+b.dataset.a,new Date().toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})]);draw()};
+$('menu').onclick=()=>$('side').hidden=false;
+$('close').onclick=()=>$('side').hidden=true;
+$('add').onclick=()=>{const n=$('name').value.replace(/[<>&"]/g,'').trim();if(!n)return;
+ const k=N.length;grow(n);s.extra.push(n);s.p[k]=0;s.wait.push(k);$('name').value='';draw()};
+$('set').onclick=e=>{const d=e.target.dataset;
+ if(d.x!==undefined){s.off.push(+d.x);draw()}
+ if(d.u!==undefined){const k=+d.u;s.off=s.off.filter(i=>i!==k);if(!s.wait.includes(k))s.wait.push(k);draw()}};
+function hist(){const b=$('box'),y=b.scrollTop;
+ b.innerHTML=N.map((n,i)=>{const r=s.log.map((e,k)=>[e,k]).filter(x=>x[0][0]===i).reverse();
+  return on(i)||r.length?`<div data-s="${n}"><h2 style="position:sticky;top:0;background:var(--panel);margin:0;padding:4px">${n}</h2>${r.map(([e,k])=>`<div class="row"><span>${e[2]!==undefined?P[i][e[2]][0]:'Practice'} +${F[e[1]]}<small>${e[3]||''}</small></span><button data-r="${k}">Remove</button></div>`).join('')||'<small>No practice logged yet.</small>'}</div>`:''}).join('');
+ b.scrollTop=y;thumb()}
+function thumb(){const b=$('box'),max=b.scrollHeight-b.clientHeight,h=b.clientHeight-44,t=max>0?b.scrollTop/max*h:0;
+ $('thumb').style.top=t+'px';$('pop').style.top=Math.min(t,h)+'px'}
+let hide;
+$('box').onscroll=()=>{thumb();const b=$('box'),top=b.getBoundingClientRect().top;
+ const g=[...b.querySelectorAll('[data-s]')].find(x=>x.getBoundingClientRect().bottom>top+40);
+ if(!g)return;$('pop').textContent=g.dataset.s;$('pop').hidden=false;clearTimeout(hide);hide=setTimeout(()=>$('pop').hidden=true,900)};
+const drag=e=>{const b=$('box'),r=$('track').getBoundingClientRect();
+ b.scrollTop=(e.clientY-r.top-22)/(r.height-44)*(b.scrollHeight-b.clientHeight)};
+$('track').onpointerdown=e=>{$('track').setPointerCapture(e.pointerId);drag(e)};
+$('track').onpointermove=e=>{if($('track').hasPointerCapture(e.pointerId))drag(e)};
+$('box').onclick=e=>{const k=e.target.dataset.r;if(k===undefined)return;const [i,v]=s.log.splice(+k,1)[0];s.p[i]-=v;const y=scrollY;draw();scrollTo(0,y)};
+$('boss').oninput=e=>{if(e.target.id[0]!=='b')return;s.bv=s.bv||{};s.bv[e.target.id.slice(1)]=e.target.value.replace(/[^0-9.]/g,'');save()};
+const view=h=>{$('how').hidden=!h;$('subpage').hidden=h};
+$('th').onclick=()=>view(true);$('ts').onclick=()=>view(false);
+$('paid').onclick=()=>{s.pen=false;draw()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.id==='enter')return;
+ if(b.dataset.go){delete b.dataset.go;return}
+ e.stopPropagation();if(b.classList.contains('hit'))return;
+ b.classList.add('hit');setTimeout(()=>{b.dataset.go=1;b.click();b.classList.remove('hit')},160)},true);
+$('enter').onclick=()=>{$('intro').style.display='none';
+ try{const a=new AudioContext();const m=a.createGain(),m0=a.currentTime;m.gain.setValueAtTime(.08,m0);m.gain.linearRampToValueAtTime(1.3,m0+.27);m.gain.linearRampToValueAtTime(0,m0+.54);m.connect(a.destination);const one=(f,t,d,v,type)=>{d*=.69;const o=a.createOscillator(),g=a.createGain(),x=a.currentTime+t*.63;o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(v,x);g.gain.setValueAtTime(v,x+d*.8);g.gain.linearRampToValueAtTime(0,x+d);o.connect(g).connect(m);o.start(x);o.stop(x+d)};
+const tone=(f,t,d,v,type)=>[[0,1,1],[.035,.65,1.008],[.075,.45,.992],[0,.35,2],[.11,.35,1.012],[.145,.27,.988],[.018,.3,.5],[.18,.2,1]].forEach(([w,k,m])=>one(f*m,t+w,d,v*k,type));
+[1400,1700,2050].forEach((f,i)=>tone(f,i*.13,.08,.12));tone(10120,.4,.1,.015);tone(3220,.44,.12,.04,'square');tone(8140,.49,.1,.04);tone(12240,.5,.14,.025);tone(5300,.55,.05,.02,'square');tone(3900,.6,.06,.03,'square');
+const b=a.createBuffer(1,a.sampleRate*.15,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=(Math.random()*2-1)*(Math.floor(i/900)%3?1:.2);const n=a.createBufferSource(),g=a.createGain();n.buffer=b;g.gain.value=.015;n.connect(g).connect(m);n.start(a.currentTime+.24)}catch(e){}
+};
+function tick(){const n=new Date(),t=new Date(n);t.setDate(t.getDate()+7-t.getDay());t.setHours(0,0,0,0);
+ const x=Math.floor((t-n)/1000),p=v=>String(v).padStart(2,'0');
+ $('count').hidden=n.getDay()===0;
+ $('count').textContent=`Sunday in ${Math.floor(x/86400)}d ${p(Math.floor(x/3600)%24)}h ${p(Math.floor(x/60)%60)}m ${p(x%60)}s`}
+setInterval(tick,1000);tick();
+draw();
+</script></body></html>
